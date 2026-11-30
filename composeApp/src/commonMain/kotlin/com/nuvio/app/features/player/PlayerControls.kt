@@ -43,6 +43,7 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,19 +92,19 @@ internal fun PlayerControlsShell(
     seasonNumber: Int?,
     episodeNumber: Int?,
     episodeTitle: String?,
-    playbackSnapshot: PlayerPlaybackSnapshot,
-    displayedPositionMs: Long,
+    /** Read lazily so engine snapshots only recompose the parts that show them. */
+    playbackSnapshot: () -> PlayerPlaybackSnapshot,
+    displayedPositionMs: () -> Long,
     metrics: PlayerLayoutMetrics,
     resizeMode: PlayerResizeMode,
     isLocked: Boolean,
     useLegacyLayout: Boolean = false,
     showRemainingTime: Boolean = false,
     onRuntimeClick: () -> Unit = {},
-    releaseInfo: String? = null,
     badges: List<StreamBadge> = emptyList(),
-    hideDetails: Boolean = false,
     onNextEpisodeClick: (() -> Unit)? = null,
     onInteraction: () -> Unit = {},
+    onAutoHidePausedChange: (Boolean) -> Unit = {},
     showPlaybackControls: Boolean = true,
     onLockToggle: () -> Unit,
     onBack: () -> Unit,
@@ -114,6 +115,7 @@ internal fun PlayerControlsShell(
     onSeekForward: () -> Unit,
     onResizeModeClick: () -> Unit,
     onSpeedClick: () -> Unit,
+    onSpeedSelected: (Float) -> Unit = {},
     onSubtitleClick: () -> Unit,
     onAudioClick: () -> Unit,
     onVideoSettingsClick: (() -> Unit)? = null,
@@ -134,6 +136,7 @@ internal fun PlayerControlsShell(
     modifier: Modifier = Modifier,
     foldLayout: Boolean = false,
     gestureController: PlayerGestureController? = null,
+    previewFrames: SeekPreviewFrames? = null,
     onWake: () -> Unit = {},
 ) {
     if (foldLayout) {
@@ -142,8 +145,8 @@ internal fun PlayerControlsShell(
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
             episodeTitle = episodeTitle,
-            playbackSnapshot = playbackSnapshot,
-            displayedPositionMs = displayedPositionMs,
+            playbackSnapshot = playbackSnapshot(),
+            displayedPositionMs = displayedPositionMs(),
             badges = badges,
             resizeMode = resizeMode,
             showRemainingTime = showRemainingTime,
@@ -180,14 +183,135 @@ internal fun PlayerControlsShell(
         )
         return
     }
-    val density = LocalDensity.current
-    var timelineHeight by remember { mutableStateOf(0.dp) }
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val centerControlHeight = metrics.playIconSize + maxOf(metrics.playButtonPadding, metrics.sideButtonPadding) * 2
-        val centerBottomPadding = if (useLegacyLayout) metrics.centerLift else maxOf(
-            metrics.centerLift,
-            timelineHeight * 2 + centerControlHeight + 16.dp - maxHeight,
+    if (!useLegacyLayout) {
+        CinematicPlayerControls(
+            title = title,
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+            episodeTitle = episodeTitle,
+            badges = badges,
+            snapshot = playbackSnapshot,
+            displayedPositionMs = displayedPositionMs,
+            metrics = metrics,
+            resizeMode = resizeMode,
+            horizontalSafePadding = horizontalSafePadding,
+            showPlaybackControls = showPlaybackControls,
+            parentalWarnings = parentalWarnings,
+            showParentalGuide = showParentalGuide,
+            onParentalGuideAnimationComplete = onParentalGuideAnimationComplete,
+            chapters = chapters,
+            previewFrames = previewFrames,
+            onInteraction = onInteraction,
+            onAutoHidePausedChange = onAutoHidePausedChange,
+            onBack = onBack,
+            onLockToggle = onLockToggle,
+            onPartyClick = onPartyClick,
+            partyActive = partyActive,
+            onSwitchEngineClick = onSwitchEngineClick,
+            onTogglePlayback = onTogglePlayback,
+            onSeekBack = onSeekBack,
+            onSeekForward = onSeekForward,
+            onScrubChange = onScrubChange,
+            onScrubFinished = onScrubFinished,
+            onSpeedSelected = onSpeedSelected,
+            onSubtitleClick = onSubtitleClick,
+            onAudioClick = onAudioClick,
+            onEpisodesClick = onEpisodesClick,
+            onSourcesClick = onSourcesClick,
+            onChaptersClick = onChaptersClick,
+            onNextEpisodeClick = onNextEpisodeClick,
+            onResizeModeClick = onResizeModeClick,
+            onOpenInExternalPlayer = onOpenInExternalPlayer,
+            onStreamInfoClick = onStreamInfoClick,
+            onVideoSettingsClick = onVideoSettingsClick,
+            onSubmitIntroClick = onSubmitIntroClick,
+            modifier = modifier,
         )
+        return
+    }
+    LegacyPlayerControls(
+        title = title,
+        streamTitle = streamTitle,
+        providerName = providerName,
+        seasonNumber = seasonNumber,
+        episodeNumber = episodeNumber,
+        episodeTitle = episodeTitle,
+        playbackSnapshot = playbackSnapshot(),
+        displayedPositionMs = displayedPositionMs(),
+        metrics = metrics,
+        resizeMode = resizeMode,
+        isLocked = isLocked,
+        showPlaybackControls = showPlaybackControls,
+        onLockToggle = onLockToggle,
+        onBack = onBack,
+        onPartyClick = onPartyClick,
+        partyActive = partyActive,
+        onTogglePlayback = onTogglePlayback,
+        onSeekBack = onSeekBack,
+        onSeekForward = onSeekForward,
+        onResizeModeClick = onResizeModeClick,
+        onSpeedClick = onSpeedClick,
+        onSubtitleClick = onSubtitleClick,
+        onAudioClick = onAudioClick,
+        onVideoSettingsClick = onVideoSettingsClick,
+        onSourcesClick = onSourcesClick,
+        onEpisodesClick = onEpisodesClick,
+        chapters = chapters,
+        onChaptersClick = onChaptersClick,
+        onOpenInExternalPlayer = onOpenInExternalPlayer,
+        onSubmitIntroClick = onSubmitIntroClick,
+        parentalWarnings = parentalWarnings,
+        showParentalGuide = showParentalGuide,
+        onParentalGuideAnimationComplete = onParentalGuideAnimationComplete,
+        onScrubChange = onScrubChange,
+        onScrubFinished = onScrubFinished,
+        horizontalSafePadding = horizontalSafePadding,
+        modifier = modifier,
+    )
+}
+
+/** The original layout, kept for "Use legacy player layout". */
+@Composable
+private fun LegacyPlayerControls(
+    title: String,
+    streamTitle: String,
+    providerName: String,
+    seasonNumber: Int?,
+    episodeNumber: Int?,
+    episodeTitle: String?,
+    playbackSnapshot: PlayerPlaybackSnapshot,
+    displayedPositionMs: Long,
+    metrics: PlayerLayoutMetrics,
+    resizeMode: PlayerResizeMode,
+    isLocked: Boolean,
+    showPlaybackControls: Boolean,
+    onLockToggle: () -> Unit,
+    onBack: () -> Unit,
+    onPartyClick: (() -> Unit)?,
+    partyActive: Boolean,
+    onTogglePlayback: () -> Unit,
+    onSeekBack: () -> Unit,
+    onSeekForward: () -> Unit,
+    onResizeModeClick: () -> Unit,
+    onSpeedClick: () -> Unit,
+    onSubtitleClick: () -> Unit,
+    onAudioClick: () -> Unit,
+    onVideoSettingsClick: (() -> Unit)?,
+    onSourcesClick: (() -> Unit)?,
+    onEpisodesClick: (() -> Unit)?,
+    chapters: List<PlayerChapter>,
+    onChaptersClick: (() -> Unit)?,
+    onOpenInExternalPlayer: (() -> Unit)?,
+    onSubmitIntroClick: (() -> Unit)?,
+    parentalWarnings: List<ParentalWarning>,
+    showParentalGuide: Boolean,
+    onParentalGuideAnimationComplete: () -> Unit,
+    onScrubChange: (Long) -> Unit,
+    onScrubFinished: (Long) -> Unit,
+    horizontalSafePadding: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -206,13 +330,13 @@ internal fun PlayerControlsShell(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (useLegacyLayout) 220.dp else 260.dp)
+                .height(220.dp)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.Black.copy(alpha = if (useLegacyLayout) 0.7f else 0.8f),
+                            Color.Black.copy(alpha = 0.7f),
                         ),
                     ),
                 ),
@@ -223,88 +347,48 @@ internal fun PlayerControlsShell(
                 .fillMaxSize()
                 .padding(horizontal = horizontalSafePadding),
         ) {
-            if (useLegacyLayout) {
-                PlayerHeader(
-                    title = title,
-                    streamTitle = streamTitle,
-                    providerName = providerName,
-                    seasonNumber = seasonNumber,
-                    episodeNumber = episodeNumber,
-                    episodeTitle = episodeTitle,
-                    metrics = metrics,
-                    isLocked = isLocked,
-                    showActions = showPlaybackControls,
-                    onSubmitIntroClick = onSubmitIntroClick,
-                    parentalWarnings = parentalWarnings,
-                    showParentalGuide = showParentalGuide,
-                    onParentalGuideAnimationComplete = onParentalGuideAnimationComplete,
-                    onLockToggle = onLockToggle,
-                    onVideoSettingsClick = onVideoSettingsClick,
-                    onOpenInExternalPlayer = onOpenInExternalPlayer,
-                    onPartyClick = onPartyClick,
-                    partyActive = partyActive,
-                    onBack = onBack,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
-                        .padding(
-                            start = metrics.horizontalPadding,
-                            end = metrics.horizontalPadding,
-                            top = metrics.verticalPadding / 4,
-                        ),
-                )
-            } else {
-                if (showPlaybackControls) {
-                    PlayerToolbar(
-                        isLocked = isLocked,
-                        onLockToggle = onLockToggle,
-                        onBack = onBack,
-                        onPartyClick = onPartyClick,
-                        partyActive = partyActive,
-                        onSwitchEngineClick = onSwitchEngineClick,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
-                            .padding(horizontal = metrics.horizontalPadding, vertical = metrics.verticalPadding / 4),
-                    )
-                }
-                ParentalGuideOverlay(
-                    warnings = parentalWarnings,
-                    isVisible = showParentalGuide,
-                    onAnimationComplete = onParentalGuideAnimationComplete,
-                    contentPadding = PaddingValues(horizontal = metrics.horizontalPadding, vertical = metrics.verticalPadding),
-                    modifier = Modifier.align(Alignment.TopStart),
-                )
-            }
+            PlayerHeader(
+                title = title,
+                streamTitle = streamTitle,
+                providerName = providerName,
+                seasonNumber = seasonNumber,
+                episodeNumber = episodeNumber,
+                episodeTitle = episodeTitle,
+                metrics = metrics,
+                isLocked = isLocked,
+                showActions = showPlaybackControls,
+                onSubmitIntroClick = onSubmitIntroClick,
+                parentalWarnings = parentalWarnings,
+                showParentalGuide = showParentalGuide,
+                onParentalGuideAnimationComplete = onParentalGuideAnimationComplete,
+                onLockToggle = onLockToggle,
+                onVideoSettingsClick = onVideoSettingsClick,
+                onOpenInExternalPlayer = onOpenInExternalPlayer,
+                onPartyClick = onPartyClick,
+                partyActive = partyActive,
+                onBack = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
+                    .padding(
+                        start = metrics.horizontalPadding,
+                        end = metrics.horizontalPadding,
+                        top = metrics.verticalPadding / 4,
+                    ),
+            )
 
             if (showPlaybackControls) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (useLegacyLayout) LocalLayoutDirection.current else LayoutDirection.Ltr,
-                ) {
-                    CenterControls(
-                        snapshot = playbackSnapshot,
-                        metrics = metrics,
-                        onSeekBack = {
-                            if (!useLegacyLayout) onInteraction()
-                            onSeekBack()
-                        },
-                        onSeekForward = {
-                            if (!useLegacyLayout) onInteraction()
-                            onSeekForward()
-                        },
-                        onTogglePlayback = {
-                            if (!useLegacyLayout) onInteraction()
-                            onTogglePlayback()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(bottom = centerBottomPadding),
-                    )
-                }
-            }
-
-            if (showPlaybackControls && useLegacyLayout) {
+                CenterControls(
+                    snapshot = playbackSnapshot,
+                    metrics = metrics,
+                    onSeekBack = onSeekBack,
+                    onSeekForward = onSeekForward,
+                    onTogglePlayback = onTogglePlayback,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(bottom = metrics.centerLift),
+                )
                 ProgressControls(
                     playbackSnapshot = playbackSnapshot,
                     displayedPositionMs = displayedPositionMs,
@@ -326,60 +410,6 @@ internal fun PlayerControlsShell(
                         .padding(horizontal = metrics.horizontalPadding)
                         .padding(bottom = metrics.sliderBottomOffset),
                 )
-            }
-            if (showPlaybackControls && !useLegacyLayout) {
-                Column(
-                    modifier = Modifier
-                        .onSizeChanged { size -> timelineHeight = with(density) { size.height.toDp() } }
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .windowInsetsPadding(playerTimelineBottomInsets(metrics))
-                        .padding(horizontal = metrics.horizontalPadding),
-                ) {
-                    if (!hideDetails) {
-                        PlayerTimelineDetails(
-                            title = title,
-                            seasonNumber = seasonNumber,
-                            episodeNumber = episodeNumber,
-                            episodeTitle = episodeTitle,
-                            releaseInfo = releaseInfo,
-                            metrics = metrics,
-                            badges = badges,
-                        )
-                    }
-                    PlayerChapterTitle(chapters = chapters, positionMs = displayedPositionMs)
-                    PlayerTimeline(
-                        snapshot = playbackSnapshot,
-                        displayedPositionMs = displayedPositionMs,
-                        onScrubChange = onScrubChange,
-                        onScrubFinished = {
-                            onInteraction()
-                            onScrubFinished(it)
-                        },
-                        chapters = chapters,
-                    )
-                    PlayerControlActions(
-                        playbackSnapshot = playbackSnapshot,
-                        displayedPositionMs = displayedPositionMs,
-                        showRemainingTime = showRemainingTime,
-                        onRuntimeClick = onRuntimeClick,
-                        metrics = metrics,
-                        resizeMode = resizeMode,
-                        onSubtitleClick = onSubtitleClick,
-                        onAudioClick = onAudioClick,
-                        onSourcesClick = onSourcesClick,
-                        onEpisodesClick = onEpisodesClick,
-                        onChaptersClick = onChaptersClick,
-                        onNextEpisodeClick = onNextEpisodeClick,
-                        onSpeedClick = onSpeedClick,
-                        onResizeModeClick = onResizeModeClick,
-                        onVideoSettingsClick = onVideoSettingsClick,
-                        onOpenInExternalPlayer = onOpenInExternalPlayer,
-                        onStreamInfoClick = onStreamInfoClick,
-                        onSubmitIntroClick = onSubmitIntroClick,
-                        onInteraction = onInteraction,
-                    )
-                }
             }
         }
     }
@@ -880,6 +910,17 @@ internal fun LockedPlayerOverlay(
     showRemainingTime: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    if (!useLegacyLayout) {
+        CinematicLockedOverlay(
+            playbackSnapshot = playbackSnapshot,
+            displayedPositionMs = displayedPositionMs,
+            metrics = metrics,
+            horizontalSafePadding = horizontalSafePadding,
+            onUnlock = onUnlock,
+            modifier = modifier,
+        )
+        return
+    }
     val durationMs = playbackSnapshot.durationMs.coerceAtLeast(1L)
     val sliderColors = SliderDefaults.colors(
         thumbColor = Color.White,
@@ -943,43 +984,128 @@ internal fun LockedPlayerOverlay(
                 .padding(horizontal = horizontalSafePadding + metrics.horizontalPadding)
                 .padding(bottom = metrics.sliderBottomOffset),
         ) {
-            if (useLegacyLayout) {
-                Slider(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(metrics.sliderTouchHeight)
-                        .graphicsLayer(scaleY = metrics.sliderScaleY),
-                    value = displayedPositionMs.coerceIn(0L, durationMs).toFloat(),
-                    onValueChange = {},
-                    onValueChangeFinished = {},
-                    valueRange = 0f..durationMs.toFloat(),
-                    enabled = false,
-                    colors = sliderColors,
+            Slider(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(metrics.sliderTouchHeight)
+                    .graphicsLayer(scaleY = metrics.sliderScaleY),
+                value = displayedPositionMs.coerceIn(0L, durationMs).toFloat(),
+                onValueChange = {},
+                onValueChangeFinished = {},
+                valueRange = 0f..durationMs.toFloat(),
+                enabled = false,
+                colors = sliderColors,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TimePill(text = formatPlaybackTime(displayedPositionMs), fontSize = metrics.timeSize)
+                TimePill(text = formatPlaybackTime(durationMs), fontSize = metrics.timeSize)
+            }
+        }
+    }
+}
+
+/**
+ * Locked screen of the cinematic layout: a lock button near the bottom that needs two taps,
+ * so a stray touch while watching cannot unlock the player.
+ */
+@Composable
+private fun CinematicLockedOverlay(
+    playbackSnapshot: PlayerPlaybackSnapshot,
+    displayedPositionMs: Long,
+    metrics: PlayerLayoutMetrics,
+    horizontalSafePadding: androidx.compose.ui.unit.Dp,
+    onUnlock: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            kotlinx.coroutines.delay(3_000)
+            armed = false
+        }
+    }
+    val armedProgress by animateFloatAsState(
+        targetValue = if (armed) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "cinematicUnlockArmed",
+    )
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(200.dp)
+                .align(Alignment.BottomCenter)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(playerTimelineBottomInsets(metrics))
+                .padding(horizontal = horizontalSafePadding + metrics.horizontalPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(60.dp)
+                    .graphicsLayer {
+                        val scale = 1f + 0.08f * armedProgress
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.12f + 0.78f * armedProgress))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                    .clickable(onClickLabel = stringResource(Res.string.compose_player_unlock_controls)) {
+                        if (armed) {
+                            armed = false
+                            onUnlock()
+                        } else {
+                            armed = true
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (armed) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                    contentDescription = stringResource(Res.string.compose_player_unlock_controls),
+                    tint = if (armedProgress > 0.5f) Color.Black else Color.White,
+                    modifier = Modifier.size(28.dp),
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp)
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TimePill(text = formatPlaybackTime(displayedPositionMs), fontSize = metrics.timeSize)
-                    TimePill(text = formatPlaybackTime(durationMs), fontSize = metrics.timeSize)
-                }
-            } else {
-                PlayerTimeline(
-                    snapshot = playbackSnapshot,
-                    displayedPositionMs = displayedPositionMs,
+            }
+            Text(
+                text = stringResource(
+                    if (armed) Res.string.cinematic_tap_again_to_unlock else Res.string.cinematic_screen_locked,
+                ),
+                style = MaterialTheme.nuvioTypeScale.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CinematicTimeLabel(text = { formatPlaybackTime(displayedPositionMs) }, fontSize = metrics.timeSize)
+                CinematicTimeline(
+                    durationMs = { playbackSnapshot.durationMs },
+                    positionMs = { displayedPositionMs },
+                    bufferedPositionMs = { playbackSnapshot.bufferedPositionMs },
                     onScrubChange = {},
                     onScrubFinished = {},
                     enabled = false,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = formatPlaybackRuntime(displayedPositionMs, playbackSnapshot.durationMs, showRemainingTime),
-                    style = MaterialTheme.nuvioTypeScale.bodyMd.copy(fontSize = (metrics.timeSize.value + 2).sp),
-                    color = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.align(Alignment.End),
+                CinematicTimeLabel(
+                    text = { formatRemainingPlaybackTime(displayedPositionMs, playbackSnapshot.durationMs) },
+                    fontSize = metrics.timeSize,
                 )
             }
         }

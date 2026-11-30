@@ -128,8 +128,16 @@ val SubtitleColorSwatches = listOf(
     Color(0xFFF97316),
     Color(0xFF22C55E),
     Color(0xFF3B82F6),
+    HdrComfortSubtitleColor,
+    Color(0xFF9E9E9E),
     Color.Black,
 )
+
+/**
+ * Soft gray for subtitles over HDR video: on HDR screens pure white text is shown at full panel
+ * brightness and glares next to darker scenes, so this keeps it readable at a lower level.
+ */
+val HdrComfortSubtitleColor = Color(0xFFBDBDBD)
 
 val SubtitleBackgroundColorSwatches = listOf(
     Color.Transparent,

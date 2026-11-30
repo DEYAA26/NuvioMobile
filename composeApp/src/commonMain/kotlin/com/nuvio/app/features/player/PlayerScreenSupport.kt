@@ -74,6 +74,7 @@ internal enum class PlayerGestureMode {
     HorizontalSeek,
     Brightness,
     Volume,
+    Pinch,
 }
 
 internal data class PlayerAccumulatedSeekState(

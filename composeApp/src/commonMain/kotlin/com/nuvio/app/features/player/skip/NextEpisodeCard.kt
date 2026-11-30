@@ -39,6 +39,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -89,6 +92,22 @@ fun NextEpisodeCard(
         label = "next_episode_swipe",
     )
     val dismissThreshold = with(LocalDensity.current) { 60.dp.toPx() }
+    // The countdown starts at the auto-play delay; remember it to show how much is left.
+    var countdownStartSec by remember(nextEpisode.videoId) { mutableStateOf(0) }
+    if (autoPlayCountdownSec != null && autoPlayCountdownSec > countdownStartSec) {
+        countdownStartSec = autoPlayCountdownSec
+    }
+    val countdownTarget = if (autoPlayCountdownSec != null && countdownStartSec > 0) {
+        // One second ahead, so the fill moves continuously towards the next tick.
+        (1f - (autoPlayCountdownSec - 1).coerceAtLeast(0).toFloat() / countdownStartSec).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val countdownProgress by animateFloatAsState(
+        targetValue = countdownTarget,
+        animationSpec = if (countdownTarget == 0f) snap() else tween(durationMillis = 1_000, easing = LinearEasing),
+        label = "next_episode_countdown",
+    )
     val currentOnDismiss by rememberUpdatedState(onDismiss)
 
     LaunchedEffect(nextEpisode.videoId, visible) {
@@ -229,7 +248,16 @@ fun NextEpisodeCard(
                 modifier = Modifier
                     .padding(start = 4.dp)
                     .clip(CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                    .background(Color.White.copy(alpha = 0.1f))
+                    .drawBehind {
+                        if (countdownProgress > 0f) {
+                            drawRect(
+                                color = Color.White.copy(alpha = 0.38f),
+                                size = Size(size.width * countdownProgress, size.height),
+                            )
+                        }
+                    }
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

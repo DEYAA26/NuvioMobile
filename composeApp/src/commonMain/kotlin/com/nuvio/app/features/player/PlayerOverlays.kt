@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -62,6 +63,10 @@ internal enum class GestureFeedbackIcon {
     VolumeMuted,
     SeekForward,
     SeekBackward,
+    /** Video zoom changed by pinching. */
+    Zoom,
+    /** A plain text message, such as the resize mode or speed name. */
+    Message,
 }
 
 internal data class GestureFeedbackState(
@@ -75,6 +80,8 @@ internal data class GestureFeedbackState(
     val secondaryMessageArgs: List<Any> = emptyList(),
     val secondaryMessageColor: Color? = null,
     val level: Float? = null,
+    /** Shown as the side ripple of a double-tap seek in the cinematic layout. */
+    val fromDoubleTap: Boolean = false,
 )
 
 
@@ -94,7 +101,8 @@ internal fun GestureFeedbackPill(
         Color.White.copy(alpha = 0.15f)
     }
     val icon = when (feedback.icon) {
-        GestureFeedbackIcon.Speed -> Icons.Rounded.Speed
+        GestureFeedbackIcon.Speed, GestureFeedbackIcon.Message -> Icons.Rounded.Speed
+        GestureFeedbackIcon.Zoom -> Icons.Rounded.AspectRatio
         GestureFeedbackIcon.Brightness -> Icons.Rounded.Brightness6
         GestureFeedbackIcon.Volume -> Icons.AutoMirrored.Rounded.VolumeUp
         GestureFeedbackIcon.VolumeMuted -> Icons.AutoMirrored.Rounded.VolumeOff

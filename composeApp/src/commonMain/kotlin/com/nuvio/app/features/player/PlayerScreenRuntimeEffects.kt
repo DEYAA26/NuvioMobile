@@ -497,6 +497,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         controlsVisible,
         controlsActivityTick,
         isScrubbingTimeline,
+        controlsAutoHidePaused,
         snapshotSignals.isPlaying,
         snapshotSignals.isLoading,
         showParentalGuide,
@@ -505,6 +506,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         if (
             !controlsVisible ||
             isScrubbingTimeline ||
+            controlsAutoHidePaused ||
             !playbackSnapshot.isPlaying ||
             playbackSnapshot.isLoading ||
             showParentalGuide ||

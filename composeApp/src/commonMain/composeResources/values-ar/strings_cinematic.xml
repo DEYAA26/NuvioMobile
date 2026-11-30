@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cinematic_lock">قفل</string>
+    <string name="cinematic_screen_locked">الشاشة مقفلة</string>
+    <string name="cinematic_tap_again_to_unlock">اضغط مرة أخرى لإلغاء القفل</string>
+    <string name="cinematic_speed_label">السرعة (%1$s)</string>
+    <string name="cinematic_next_episode_short">الحلقة التالية</string>
+    <string name="cinematic_more">المزيد</string>
+    <string name="cinematic_seconds">%1$d ثانية</string>
+    <string name="cinematic_zoom_fill">تكبير لملء الشاشة</string>
+    <string name="cinematic_zoom_fit">الحجم الأصلي</string>
+    <string name="cinematic_close">إغلاق</string>
+    <string name="cinematic_next_episode_in">الحلقة التالية خلال %1$d</string>
+    <string name="cinematic_hdr_comfort">مريح لمحتوى HDR</string>
+    <string name="cinematic_hdr_comfort_hint">نص رمادي هادئ يقلل الوهج المزعج في مشاهد HDR الساطعة</string>
+    <string name="cinematic_hdr_gray">رمادي HDR</string>
+</resources>

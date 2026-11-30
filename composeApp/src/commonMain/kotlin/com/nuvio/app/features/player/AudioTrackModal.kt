@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
@@ -391,18 +392,14 @@ private fun AudioTrackRow(
     onClick: () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
-    val primaryColor = if (isSelected) tokens.colors.onAccent else Color.White
-    val secondaryColor = if (isSelected) {
-        tokens.colors.onAccent.copy(alpha = 0.82f)
-    } else {
-        Color.White.copy(alpha = 0.72f)
-    }
+    val primaryColor = if (isSelected) Color.White else CinematicUnselectedTextColor
+    val secondaryColor = Color.White.copy(alpha = if (isSelected) 0.75f else 0.5f)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) tokens.colors.accent else Color.Transparent)
+            .background(if (isSelected) CinematicSelectedRowColor else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -415,7 +412,9 @@ private fun AudioTrackRow(
             Text(
                 text = localizedTrackDisplayName(track.label, track.language, track.index),
                 color = primaryColor,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -433,7 +432,7 @@ private fun AudioTrackRow(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = tokens.colors.onAccent,
+                tint = Color.White,
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .size(20.dp),

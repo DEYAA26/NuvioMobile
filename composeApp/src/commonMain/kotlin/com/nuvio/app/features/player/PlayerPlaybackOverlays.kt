@@ -1,6 +1,9 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxScope
@@ -62,6 +65,18 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     errorMessage: String?,
     onDismissError: () -> Unit,
 ) {
+    // Skip and next-episode buttons sit above the bottom bar while it shows, and drop down
+    // towards the edge when the controls hide so they cover less of the picture.
+    val restingBottomPadding = if (useLegacyLayout) {
+        overlayBottomPadding
+    } else {
+        (overlayBottomPadding - CinematicBottomBarHeight).coerceAtLeast(0.dp) + 8.dp
+    }
+    val animatedOverlayBottomPadding by animateDpAsState(
+        targetValue = if (controlsVisible) overlayBottomPadding else restingBottomPadding,
+        animationSpec = tween(durationMillis = 240),
+        label = "playerOverlayBottomPadding",
+    )
     AnimatedVisibility(
         visible = playerControlsLocked && lockedOverlayVisible,
         enter = fadeIn(),
@@ -125,7 +140,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
             onDismiss = onDismissSkipInterval,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = sliderEdgePadding, bottom = overlayBottomPadding),
+                .padding(start = sliderEdgePadding, bottom = animatedOverlayBottomPadding),
         )
     }
 
@@ -141,7 +156,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
             onDismiss = onDismissNextEpisode,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = sliderEdgePadding, bottom = overlayBottomPadding),
+                .padding(end = sliderEdgePadding, bottom = animatedOverlayBottomPadding),
         )
     }
 

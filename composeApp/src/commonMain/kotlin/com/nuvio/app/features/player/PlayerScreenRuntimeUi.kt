@@ -54,7 +54,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
 ) {
     val runtime = this
     val isInPip = rememberIsInPictureInPicture()
-    val displayedPositionMs = scrubbingPositionMs ?: playbackSnapshot.positionMs
+    // The playback position is deliberately not read here: it changes four times per second and
+    // would recompose the whole player, video surface host included. Children read it themselves.
     val isEpisode = activeSeasonNumber != null && activeEpisodeNumber != null
     val currentGestureFeedback = liveGestureFeedback ?: gestureFeedback
     val isP2pPlaybackActive = activeTorrentInfoHash != null
@@ -106,12 +107,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             nuvio.composeapp.generated.resources.Res.string.player_torrent_starting_engine,
         )
     }
-    val bufferedAheadMs = (playbackSnapshot.bufferedPositionMs - playbackSnapshot.positionMs)
-        .coerceAtLeast(0L)
     val p2pInitialLoadingProgress = when {
         !isP2pPlaybackActive || initialLoadCompleted || p2pStats == null -> null
         else -> p2pInitialLoadingProgress(
-            bufferedAheadMs = bufferedAheadMs,
+            bufferedAheadMs = (playbackSnapshot.bufferedPositionMs - playbackSnapshot.positionMs).coerceAtLeast(0L),
             downloadedBytes = p2pStats.downloadedBytes,
             deliveredBytes = p2pStats.deliveredBytes,
         )
@@ -197,6 +196,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 clearLiveGestureFeedbackState = gestureCallbacks.clearLiveGestureFeedback,
                 revealLockedOverlayState = gestureCallbacks.revealLockedOverlay,
                 commitHorizontalSeekState = gestureCallbacks.commitHorizontalSeek,
+                pinchZoomState = gestureCallbacks.pinchZoom,
             ),
     ) {
         val playerSurfaceSourceUrl = if (isP2pPlaybackActive) p2pResolvedSourceUrl else activeSourceUrl
@@ -304,7 +304,6 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
 
         RenderPlayerControls(
-            displayedPositionMs = displayedPositionMs,
             isEpisode = isEpisode,
             folded = fold != null,
             modifier = panelModifier,
@@ -312,7 +311,6 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         Box(modifier = videoModifier) {
             RenderPlaybackOverlays(
                 runtime = runtime,
-                displayedPositionMs = displayedPositionMs,
                 currentGestureFeedback = currentGestureFeedback,
                 p2pInitialLoadingMessage = p2pInitialLoadingMessage,
                 p2pInitialLoadingProgress = p2pInitialLoadingProgress,
@@ -330,7 +328,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             modal = !dockPartyPanel,
             panelVisible = showPartyPanel && !isInPip,
         )
-        RenderPlayerModals(displayedPositionMs = displayedPositionMs)
+        RenderPlayerModals()
     }
 }
 
@@ -352,6 +350,10 @@ private val PlayerScreenRuntime.activeAddonLogo: String?
         addon.manifest?.takeIf { addon.streamAddonInstanceId(it.id) == activeProviderAddonId }?.logoUrl
     }
 
+/** The position the controls show: the scrub target while dragging, else the playback position. */
+internal fun PlayerScreenRuntime.currentDisplayedPositionMs(): Long =
+    scrubbingPositionMs ?: playbackSnapshot.positionMs
+
 private fun PlayerScreenRuntime.currentInitialPositionRequestKey(): String? {
     val positionMs = activeInitialPositionMs.takeIf { it > 0L } ?: return null
     return "$activePlaybackIdentity:${activeVideoId.orEmpty()}:$positionMs"
@@ -359,7 +361,6 @@ private fun PlayerScreenRuntime.currentInitialPositionRequestKey(): String? {
 
 @Composable
 private fun PlayerScreenRuntime.RenderPlayerControls(
-    displayedPositionMs: Long,
     isEpisode: Boolean,
     folded: Boolean,
     modifier: Modifier,
@@ -368,6 +369,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
     val partyActive = partyState.party != null
     val playerBadges = rememberPlayerBadges()
+    val previewFrames = rememberSeekPreviewFrames(activeSourceUrl)
     LaunchedEffect(folded) {
         if (folded) {
             controlsVisible = true
@@ -387,23 +389,22 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             seasonNumber = activeSeasonNumber,
             episodeNumber = activeEpisodeNumber,
             episodeTitle = activeEpisodeTitle,
-            playbackSnapshot = playbackSnapshot,
-            displayedPositionMs = displayedPositionMs,
+            playbackSnapshot = { playbackSnapshot },
+            displayedPositionMs = { currentDisplayedPositionMs() },
             metrics = metrics,
             resizeMode = resizeMode,
             isLocked = playerControlsLocked,
             useLegacyLayout = playerSettingsUiState.useLegacyPlayerLayout,
             showRemainingTime = showRemainingTime,
             onRuntimeClick = { showRemainingTime = !showRemainingTime },
-            releaseInfo = metaUiState.meta?.takeIf { it.id == parentMetaId }?.releaseInfo,
             badges = playerBadges,
-            hideDetails = activeSkipInterval != null && !skipIntervalDismissed,
             onNextEpisodeClick = if (nextEpisodeInfo?.hasAired == true && !nextEpisodeAutoPlaySearching && nextEpisodeAutoPlayCountdown == null) {
                 {
                     if (!partyBlocksControl()) playNextEpisode()
                 }
             } else null,
             onInteraction = { controlsActivityTick += 1 },
+            onAutoHidePausedChange = { paused -> controlsAutoHidePaused = paused },
             showPlaybackControls = controlsVisible,
             onLockToggle = {
                 if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
@@ -423,6 +424,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             onSeekForward = { seekBy(10_000L) },
             onResizeModeClick = { cycleResizeMode() },
             onSpeedClick = { cyclePlaybackSpeed() },
+            onSpeedSelected = { speed -> selectPlaybackSpeed(speed) },
             onSubtitleClick = {
                 refreshTracks()
                 showSubtitleModal = true
@@ -515,6 +517,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             modifier = modifier,
             foldLayout = folded,
             gestureController = gestureController,
+            previewFrames = previewFrames,
             onWake = {
                 controlsVisible = true
                 controlsActivityTick += 1
@@ -536,7 +539,6 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
 @Composable
 private fun BoxScope.RenderPlaybackOverlays(
     runtime: PlayerScreenRuntime,
-    displayedPositionMs: Long,
     currentGestureFeedback: GestureFeedbackState?,
     p2pInitialLoadingMessage: String?,
     p2pInitialLoadingProgress: Float?,
@@ -546,6 +548,7 @@ private fun BoxScope.RenderPlaybackOverlays(
     folded: Boolean,
 ) {
     runtime.run {
+        val displayedPositionMs = currentDisplayedPositionMs()
         PlayerPlaybackOverlays(
             playerControlsLocked = playerControlsLocked,
             useLegacyLayout = playerSettingsUiState.useLegacyPlayerLayout,
@@ -624,7 +627,8 @@ private fun BoxScope.RenderPlaybackOverlays(
 }
 
 @Composable
-private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
+private fun PlayerScreenRuntime.RenderPlayerModals() {
+    val displayedPositionMs = currentDisplayedPositionMs()
     PlayerChaptersPanel(
         visible = showChaptersPanel && chapters.isNotEmpty(),
         chapters = chapters,

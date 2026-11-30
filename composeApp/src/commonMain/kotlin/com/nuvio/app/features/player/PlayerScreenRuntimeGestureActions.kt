@@ -2,6 +2,8 @@ package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -30,6 +32,7 @@ internal data class PlayerSurfaceGestureCallbacks(
     val currentPositionMs: State<Long>,
     val currentDurationMs: State<Long>,
     val commitHorizontalSeek: State<(Long) -> Unit>,
+    val pinchZoom: State<(Float) -> Unit>,
 )
 
 internal fun PlayerScreenRuntime.showGestureFeedback(feedback: GestureFeedbackState) {
@@ -42,7 +45,7 @@ internal fun PlayerScreenRuntime.showGestureFeedback(feedback: GestureFeedbackSt
 }
 
 internal fun PlayerScreenRuntime.showGestureMessage(message: String) {
-    showGestureFeedback(GestureFeedbackState(message = message))
+    showGestureFeedback(GestureFeedbackState(message = message, icon = GestureFeedbackIcon.Message))
 }
 
 internal fun PlayerScreenRuntime.clearLiveGestureFeedback() {
@@ -83,11 +86,16 @@ internal fun PlayerScreenRuntime.unlockPlayerControls() {
     controlsVisible = true
 }
 
-internal fun PlayerScreenRuntime.showSeekFeedback(direction: PlayerSeekDirection, amountMs: Long) {
+internal fun PlayerScreenRuntime.showSeekFeedback(
+    direction: PlayerSeekDirection,
+    amountMs: Long,
+    fromDoubleTap: Boolean = false,
+) {
     val seconds = amountMs / 1000L
     if (seconds <= 0L) return
     showGestureFeedback(
         GestureFeedbackState(
+            fromDoubleTap = fromDoubleTap,
             messageRes = if (direction == PlayerSeekDirection.Forward) {
                 Res.string.compose_player_seek_feedback_forward
             } else {
@@ -250,7 +258,7 @@ internal fun PlayerScreenRuntime.handleDoubleTapSeek(direction: PlayerSeekDirect
     playerController?.seekTo(targetPositionMs)
     scheduleProgressSyncAfterSeek()
     publishPartyPlayback(positionMs = targetPositionMs)
-    showSeekFeedback(direction, nextState.amountMs)
+    showSeekFeedback(direction, nextState.amountMs, fromDoubleTap = true)
 
     accumulatedSeekResetJob?.cancel()
     accumulatedSeekResetJob = scope.launch {
@@ -286,6 +294,47 @@ internal fun PlayerScreenRuntime.cyclePlaybackSpeed() {
     controlsVisible = true
 }
 
+/** Sets one of the speeds offered by the cinematic speed picker. */
+internal fun PlayerScreenRuntime.selectPlaybackSpeed(speed: Float) {
+    if (partyBlocksControl()) return
+    if (abs(playbackSnapshot.playbackSpeed - speed) < 0.01f) return
+    partyRateNudge = null
+    playerController?.setPlaybackSpeed(speed)
+    publishPartyPlayback(rate = speed)
+    controlsVisible = true
+}
+
+/**
+ * Pinch to zoom, as a choice between the whole picture and filling the screen: spreading the
+ * fingers crops to fill, pinching them shows the original frame. Only the view's scaling mode
+ * changes; the decoded video is not resampled or filtered. Not saved, like a per-title choice.
+ */
+internal fun PlayerScreenRuntime.applyPinchZoom(scale: Float) {
+    val target = pinchZoomTarget(scale, resizeMode) ?: return
+    resizeMode = target
+    showGestureFeedback(
+        GestureFeedbackState(
+            messageRes = if (target == PlayerResizeMode.Fit) {
+                Res.string.cinematic_zoom_fit
+            } else {
+                Res.string.cinematic_zoom_fill
+            },
+            icon = GestureFeedbackIcon.Zoom,
+        ),
+    )
+    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+}
+
+/** The resize mode a pinch of [scale] (final finger span / initial span) leads to, if any. */
+internal fun pinchZoomTarget(scale: Float, current: PlayerResizeMode): PlayerResizeMode? = when {
+    scale >= PlayerPinchZoomInThreshold && current != PlayerResizeMode.Zoom -> PlayerResizeMode.Zoom
+    scale <= PlayerPinchZoomOutThreshold && current != PlayerResizeMode.Fit -> PlayerResizeMode.Fit
+    else -> null
+}
+
+internal const val PlayerPinchZoomInThreshold = 1.12f
+internal const val PlayerPinchZoomOutThreshold = 0.9f
+
 internal fun PlayerScreenRuntime.activateHoldToSpeed() {
     if (!playerSettingsUiState.holdToSpeedEnabled) return
     if (isPartySynced) return
@@ -320,6 +369,18 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
         if (playerControlsLocked) {
             revealLockedOverlay()
             return@rememberUpdatedState
+        }
+        // Right after a double tap, single taps on the same side keep adding 10 seconds.
+        val continuedSeek = accumulatedSeekState?.direction?.takeIf { playerSettingsUiState.touchGesturesEnabled }
+        when {
+            continuedSeek == PlayerSeekDirection.Backward && offset.x < layoutSize.width * PlayerLeftGestureBoundary -> {
+                handleDoubleTapSeek(PlayerSeekDirection.Backward)
+                return@rememberUpdatedState
+            }
+            continuedSeek == PlayerSeekDirection.Forward && offset.x > layoutSize.width * PlayerRightGestureBoundary -> {
+                handleDoubleTapSeek(PlayerSeekDirection.Forward)
+                return@rememberUpdatedState
+            }
         }
         val centerStart = layoutSize.width * PlayerLeftGestureBoundary
         val centerEnd = layoutSize.width * PlayerRightGestureBoundary
@@ -361,8 +422,10 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
         isHoldToSpeedGestureActive = rememberUpdatedState(isHoldToSpeedGestureActive),
         touchGesturesEnabled = rememberUpdatedState(playerSettingsUiState.touchGesturesEnabled),
         playerControlsLocked = rememberUpdatedState(playerControlsLocked),
-        currentPositionMs = rememberUpdatedState(playbackSnapshot.positionMs.coerceAtLeast(0L)),
-        currentDurationMs = rememberUpdatedState(playbackSnapshot.durationMs),
+        // Derived states: the gesture handlers read them when a gesture starts, so the 250ms
+        // snapshots never recompose the composable that installs the handlers.
+        currentPositionMs = remember(this) { derivedStateOf { playbackSnapshot.positionMs.coerceAtLeast(0L) } },
+        currentDurationMs = remember(this) { derivedStateOf { playbackSnapshot.durationMs } },
         commitHorizontalSeek = rememberUpdatedState { requestedPositionMs: Long ->
             val targetPositionMs = if (isPartyControlLocked) {
                 ownSeekTarget(requestedPositionMs) ?: return@rememberUpdatedState
@@ -374,6 +437,7 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
             scheduleProgressSyncAfterSeek()
             publishPartyPlayback(positionMs = targetPositionMs)
         },
+        pinchZoom = rememberUpdatedState(::applyPinchZoom),
     )
 }
 

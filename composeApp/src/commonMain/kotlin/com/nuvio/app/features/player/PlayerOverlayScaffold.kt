@@ -9,16 +9,38 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.PlatformBackHandler
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.cinematic_close
+import org.jetbrains.compose.resources.stringResource
 
+/**
+ * Full-screen host for the player's panels (audio, subtitles, stream info, speed...): a deep,
+ * even dark scrim so the lists read clearly over any scene, a close button in the corner,
+ * back to dismiss and a tap outside the content to dismiss.
+ */
 @Composable
 internal fun PlayerOverlayScaffold(
     visible: Boolean,
@@ -26,14 +48,15 @@ internal fun PlayerOverlayScaffold(
     modifier: Modifier = Modifier,
     overlayTint: Color = Color.Black.copy(alpha = 0.34f),
     contentPadding: PaddingValues = PaddingValues(),
+    showCloseButton: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(250)),
-        exit = fadeOut(tween(200)),
+        enter = fadeIn(tween(220)),
+        exit = fadeOut(tween(180)),
         modifier = modifier,
     ) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -51,19 +74,15 @@ internal fun PlayerOverlayScaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawWithCache {
-                        val horizontalGradient = Brush.horizontalGradient(
-                            listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent),
-                        )
                         val verticalGradient = Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0f to Color.Black.copy(alpha = 0.6f),
-                                0.3f to Color.Black.copy(alpha = 0.4f),
-                                0.6f to Color.Black.copy(alpha = 0.2f),
-                                1f to Color.Transparent,
+                                0f to Color.Black.copy(alpha = 0.55f),
+                                0.5f to Color.Black.copy(alpha = 0.35f),
+                                1f to Color.Black.copy(alpha = 0.6f),
                             ),
                         )
                         onDrawBehind {
-                            drawRect(horizontalGradient)
+                            drawRect(Color.Black.copy(alpha = 0.5f))
                             if (overlayTint.alpha > 0f) drawRect(overlayTint)
                             drawRect(verticalGradient)
                         }
@@ -71,6 +90,25 @@ internal fun PlayerOverlayScaffold(
                     .padding(contentPadding),
                 content = content,
             )
+            if (showCloseButton) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top + WindowInsetsSides.End))
+                        .padding(8.dp)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(Res.string.cinematic_close),
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
         }
     }
 }

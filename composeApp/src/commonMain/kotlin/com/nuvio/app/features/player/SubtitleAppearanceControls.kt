@@ -49,6 +49,21 @@ internal fun SubtitleAppearanceControls(
 ) {
     var showFonts by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+        val hdrComfort = style.textColor.copy(alpha = 1f) == HdrComfortSubtitleColor
+        SubtitleToggleControl(stringResource(Res.string.cinematic_hdr_comfort), hdrComfort) { enabled ->
+            onStyleChanged(
+                style.copy(
+                    textColor = (if (enabled) HdrComfortSubtitleColor else Color.White).copy(alpha = style.textColor.alpha),
+                    // An outline keeps the dimmer text readable over bright highlights.
+                    outlineEnabled = style.outlineEnabled || enabled,
+                ),
+            )
+        }
+        Text(
+            text = stringResource(Res.string.cinematic_hdr_comfort_hint),
+            color = Color.White.copy(alpha = 0.6f),
+            style = MaterialTheme.typography.bodySmall,
+        )
         SubtitleStyleSection(stringResource(Res.string.subtitle_font)) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))

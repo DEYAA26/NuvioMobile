@@ -112,6 +112,8 @@ internal class PlayerScreenRuntime(
 
     var controlsActivityTick by mutableStateOf(0)
     var controlsVisible by mutableStateOf(false)
+    /** True while an in-player panel of the controls (speed, more) is open, so they do not auto-hide. */
+    var controlsAutoHidePaused by mutableStateOf(false)
     var showRemainingTime by mutableStateOf(false)
     var playerControlsLocked by mutableStateOf(false)
     var activeSourceUrl by mutableStateOf(sourceUrl)

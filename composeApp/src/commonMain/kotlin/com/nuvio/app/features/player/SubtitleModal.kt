@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -336,8 +337,8 @@ private fun SubtitleRail(
     ) {
         Text(
             text = title,
-            color = tokens.colors.textMuted,
-            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -362,17 +363,19 @@ private fun SubtitleLanguageRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) tokens.colors.accent else Color.Transparent)
+            .background(if (selected) CinematicSelectedRowColor else Color.Transparent)
             .clickableIncludingFlingStop(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             modifier = Modifier.weight(1f, fill = false),
-            color = if (selected) tokens.colors.onAccent else Color.White,
-            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) Color.White else CinematicUnselectedTextColor,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -382,12 +385,9 @@ private fun SubtitleLanguageRow(
                 modifier = Modifier
                     .padding(start = 6.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        if (selected) Color.White.copy(alpha = 0.18f)
-                        else tokens.colors.accent.copy(alpha = 0.85f),
-                    )
+                    .background(Color.White.copy(alpha = if (selected) 0.22f else 0.12f))
                     .padding(horizontal = 8.dp, vertical = 3.dp),
-                color = tokens.colors.onAccent,
+                color = Color.White,
                 style = MaterialTheme.typography.labelSmall,
             )
         }
@@ -431,9 +431,9 @@ private fun SubtitleOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) tokens.colors.accent else Color.Transparent)
+            .background(if (selected) CinematicSelectedRowColor else Color.Transparent)
             .clickableIncludingFlingStop(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -452,15 +452,17 @@ private fun SubtitleOptionRow(
             }
             Text(
                 text = title,
-                color = if (selected) tokens.colors.onAccent else Color.White,
-                style = MaterialTheme.typography.bodyLarge,
+                color = if (selected) Color.White else CinematicUnselectedTextColor,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             metadata?.let {
                 Text(
                     text = it,
-                    color = if (selected) tokens.colors.onAccent.copy(alpha = 0.72f) else tokens.colors.textMuted,
+                    color = Color.White.copy(alpha = if (selected) 0.72f else 0.5f),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -471,7 +473,7 @@ private fun SubtitleOptionRow(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = tokens.colors.onAccent,
+                tint = Color.White,
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .size(20.dp),
@@ -492,12 +494,12 @@ private fun SubtitleSourceChip(
         modifier = Modifier
             .clip(shape)
             .background(
-                if (selected) tokens.colors.onAccent.copy(alpha = 0.14f)
+                if (selected) Color.White.copy(alpha = 0.16f)
                 else Color.White.copy(alpha = 0.08f),
             )
             .then(
                 if (selected) {
-                    Modifier.border(1.dp, tokens.colors.onAccent.copy(alpha = 0.22f), shape)
+                    Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), shape)
                 } else {
                     Modifier
                 },
@@ -506,7 +508,7 @@ private fun SubtitleSourceChip(
     ) {
         Text(
             text = label,
-            color = if (selected) tokens.colors.onAccent.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.78f),
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

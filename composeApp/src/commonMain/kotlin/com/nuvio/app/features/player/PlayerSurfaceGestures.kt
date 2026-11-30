@@ -61,6 +61,8 @@ internal fun Modifier.playerSurfaceDragGestures(
     clearLiveGestureFeedbackState: State<() -> Unit>,
     revealLockedOverlayState: State<() -> Unit>,
     commitHorizontalSeekState: State<(Long) -> Unit>,
+    /** Called once per two-finger pinch with the final finger span divided by the starting one. */
+    pinchZoomState: State<(Float) -> Unit>? = null,
 ): Modifier =
     pointerInput(
         gestureController,
@@ -116,9 +118,32 @@ internal fun Modifier.playerSurfaceDragGestures(
             var verticalGestureActivationDy = 0f
             val horizontalSeekBaselineMs = currentPositionMsState.value
             var horizontalSeekPreviewMs = horizontalSeekBaselineMs
+            var pinchStartSpan = 0f
+            var pinchLastSpan = 0f
 
             while (true) {
                 val event = awaitPointerEvent()
+                val pressedPointers = event.changes.filter { it.pressed }
+                if (pinchZoomState != null &&
+                    pressedPointers.size >= 2 &&
+                    (gestureMode == null || gestureMode == PlayerGestureMode.Pinch)
+                ) {
+                    val span = (pressedPointers[0].position - pressedPointers[1].position).getDistance()
+                    if (gestureMode == null) {
+                        deactivateHoldToSpeedState.value()
+                        gestureMode = PlayerGestureMode.Pinch
+                        pinchStartSpan = span
+                    }
+                    pinchLastSpan = span
+                    event.changes.forEach { it.consume() }
+                    continue
+                }
+                if (gestureMode == PlayerGestureMode.Pinch) {
+                    // Wait for the remaining fingers to lift without starting another gesture.
+                    event.changes.forEach { it.consume() }
+                    if (pressedPointers.isEmpty()) break
+                    continue
+                }
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (!change.pressed) break
 
@@ -212,8 +237,14 @@ internal fun Modifier.playerSurfaceDragGestures(
                         controller?.setVolume((initialVolume?.fraction ?: 0f) + gestureDeltaFraction)
                             ?.let(showVolumeFeedbackState.value)
                     }
+
+                    PlayerGestureMode.Pinch -> Unit
                 }
                 change.consume()
+            }
+
+            if (gestureMode == PlayerGestureMode.Pinch && pinchStartSpan > 0f) {
+                pinchZoomState?.value?.invoke(pinchLastSpan / pinchStartSpan)
             }
 
             if (gestureMode == PlayerGestureMode.HorizontalSeek && !isHoldToSpeedGestureActiveState.value) {
