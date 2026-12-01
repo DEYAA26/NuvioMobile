@@ -88,3 +88,116 @@ jobs:
             done
             rm -f chunk_* errors.txt
           done
+
+  release:
+    name: Build signed release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # Its own package, so it installs next to the official Nuvio app instead of clashing with it.
+      APPLICATION_ID: com.nuvio.cinematic
+      LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_STORE_PASSWORD: ${{ secrets.NUVIO_RELEASE_STORE_PASSWORD }}
+      RELEASE_KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.NUVIO_RELEASE_KEY_PASSWORD }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare runtime properties
+        run: |
+          if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
+            sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_[A-Z_]+)[[:space:]]*=/d' local.properties
+          else
+            touch local.properties
+          fi
+
+      # With the four NUVIO_RELEASE_* secrets set, every build is signed with the same key, so new
+      # builds install as updates. Without them a key is generated for this run only.
+      - name: Configure signing key
+        run: |
+          keystore="${RUNNER_TEMP}/release.jks"
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && \
+             [ -n "$RELEASE_KEY_ALIAS" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+            store_password="$RELEASE_STORE_PASSWORD"
+            key_alias="$RELEASE_KEY_ALIAS"
+            key_password="$RELEASE_KEY_PASSWORD"
+            echo "SIGNING_KIND=repository" >> "$GITHUB_ENV"
+          else
+            store_password="$(openssl rand -hex 24)"
+            key_alias="nuvio-cinematic"
+            key_password="$store_password"
+            echo "::add-mask::$store_password"
+            keytool -genkeypair -v -keystore "$keystore" -storetype PKCS12 \
+              -alias "$key_alias" -keyalg RSA -keysize 4096 -validity 10000 \
+              -storepass "$store_password" -keypass "$key_password" \
+              -dname "CN=Nuvio Cinematic, O=Independent build" > /dev/null
+            echo "SIGNING_KIND=one-off" >> "$GITHUB_ENV"
+            echo "::warning title=Signing::No NUVIO_RELEASE_* secrets: signed with a key made for this run only. Later builds will not install over this one without uninstalling it first."
+          fi
+          {
+            printf '\nNUVIO_RELEASE_STORE_FILE=%s\n' "$keystore"
+            printf 'NUVIO_RELEASE_STORE_PASSWORD=%s\n' "$store_password"
+            printf 'NUVIO_RELEASE_KEY_ALIAS=%s\n' "$key_alias"
+            printf 'NUVIO_RELEASE_KEY_PASSWORD=%s\n' "$key_password"
+          } >> local.properties
+
+      - name: Build full release APKs
+        run: |
+          set -o pipefail
+          ./gradlew :androidApp:assembleFullRelease \
+            -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore \
+            -Pnuvio.android.applicationId="$APPLICATION_ID" \
+            --stacktrace 2>&1 | tee build.log
+
+      - name: Verify signatures
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+          shopt -s nullglob
+          apks=(androidApp/build/outputs/apk/full/release/*.apk)
+          [ "${#apks[@]}" -gt 0 ] || { echo "::error::No release APKs were produced"; exit 1; }
+          for apk in "${apks[@]}"; do
+            "$apksigner" verify --print-certs "$apk" > verify.txt
+            digest="$(grep -m1 'certificate SHA-256 digest' verify.txt | awk '{print $NF}')"
+            echo "::notice title=$(basename "$apk")::signed ($SIGNING_KIND key), certificate SHA-256 $digest"
+          done
+          rm -f verify.txt
+
+      - name: Upload release APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuvio-cinematic-player-full-release-signed
+          path: androidApp/build/outputs/apk/full/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Report build errors as annotations
+        if: failure()
+        run: |
+          [ -f build.log ] || exit 0
+          {
+            grep -E '^e: |^ERROR: |Missing class' build.log || true
+            grep -A 25 'What went wrong' build.log || true
+          } | awk '!seen[$0]++' | head -n 360 > errors.txt
+          [ -s errors.txt ] || tail -n 120 build.log > errors.txt
+          split -l 40 errors.txt chunk_
+          n=0
+          for chunk in chunk_*; do
+            n=$((n + 1))
+            [ "$n" -le 9 ] || break
+            body=$(sed -e 's/%/%25/g' "$chunk" | awk '{printf "%s%%0A", $0}')
+            echo "::error title=release build part $n::$body"
+          done
