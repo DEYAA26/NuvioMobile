@@ -91,6 +91,9 @@ jobs:
 
   release:
     name: Build signed release APKs
+    # After the debug build: no compile error reaches the long release build, and the two jobs
+    # do not download the dependency set at the same time.
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -158,10 +161,19 @@ jobs:
       - name: Build full release APKs
         run: |
           set -o pipefail
-          ./gradlew :androidApp:assembleFullRelease \
-            -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore \
-            -Pnuvio.android.applicationId="$APPLICATION_ID" \
-            --stacktrace 2>&1 | tee build.log
+          build() {
+            ./gradlew :androidApp:assembleFullRelease \
+              -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore \
+              -Pnuvio.android.applicationId="$APPLICATION_ID" \
+              --stacktrace 2>&1 | tee build.log
+          }
+          if ! build; then
+            # A dependency or plugin that failed to download is retried once; real errors are not.
+            grep -qE 'could not resolve plugin artifact|Could not resolve|Could not GET|Read timed out' build.log || exit 1
+            echo "::warning title=Release build::Retrying after a dependency download failure"
+            sleep 30
+            build
+          fi
 
       - name: Verify signatures
         run: |
