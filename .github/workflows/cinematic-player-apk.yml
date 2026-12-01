@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build fullDebug APK and player tests
+    name: Build fullDebug APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -55,14 +55,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Player unit tests
-        run: |
-          set -o pipefail
-          ./gradlew :composeApp:testAndroidHostTest \
-            -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore \
-            --tests 'com.nuvio.app.features.player.*' \
-            --stacktrace 2>&1 | tee test.log
-
       # Build logs need a signed-in account to download; annotations are visible to anyone who
       # can see the run. On failure, publish compiler errors, failed tests and Gradle's summary
       # as annotations so they can be read from the checks API.
@@ -71,6 +63,8 @@ jobs:
         run: |
           for log in build.log test.log; do
             [ -f "$log" ] || continue
+            # Only the log of the step that failed.
+            grep -q 'BUILD SUCCESSFUL' "$log" && continue
             {
               grep -E '^e: ' "$log" || true
               grep -E 'FAILED$|Test.*> .* FAILED|AssertionError|Exception:' "$log" | grep -v '^\s*at ' || true
@@ -87,6 +81,73 @@ jobs:
               echo "::error title=$log part $n::$body"
             done
             rm -f chunk_* errors.txt
+          done
+
+  tests:
+    name: Player unit tests
+    # Separate from the APK jobs, so a test-infrastructure hiccup never blocks the APKs.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # Robolectric downloads its Android framework jars from Maven at test time.
+      - name: Cache Robolectric jars
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
+      - name: Prepare runtime properties
+        run: touch local.properties
+
+      - name: Run player tests
+        run: |
+          set -o pipefail
+          run_tests() {
+            ./gradlew :composeApp:testAndroidHostTest \
+              -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore \
+              --tests 'com.nuvio.app.features.player.*' \
+              --stacktrace 2>&1 | tee test.log
+          }
+          if ! run_tests; then
+            # A failed Robolectric download fails every class at once; retry that case only.
+            grep -q 'MavenArtifactFetcher' test.log || exit 1
+            echo "::warning title=Player tests::Retrying after a Robolectric download failure"
+            sleep 30
+            run_tests
+          fi
+
+      - name: Report test errors as annotations
+        if: failure()
+        run: |
+          [ -f test.log ] || exit 0
+          {
+            grep -E '^e: ' test.log || true
+            grep -E 'FAILED$|AssertionError|Exception:' test.log | grep -v '^\s*at ' || true
+            grep -A 25 'What went wrong' test.log || true
+          } | awk '!seen[$0]++' | head -n 360 > errors.txt
+          [ -s errors.txt ] || tail -n 120 test.log > errors.txt
+          split -l 40 errors.txt chunk_
+          n=0
+          for chunk in chunk_*; do
+            n=$((n + 1))
+            [ "$n" -le 9 ] || break
+            body=$(sed -e 's/%/%25/g' "$chunk" | awk '{printf "%s%%0A", $0}')
+            echo "::error title=tests part $n::$body"
           done
 
   release:
