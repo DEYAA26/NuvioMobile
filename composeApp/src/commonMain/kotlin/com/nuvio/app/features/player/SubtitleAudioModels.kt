@@ -118,6 +118,12 @@ data class SubtitleAutoSyncUiState(
     val errorMessage: String? = null,
 )
 
+/**
+ * Soft gray for subtitles over HDR video: on HDR screens pure white text is shown at full panel
+ * brightness and glares next to darker scenes, so this keeps it readable at a lower level.
+ */
+val HdrComfortSubtitleColor = Color(0xFFBDBDBD)
+
 val SubtitleColorSwatches = listOf(
     Color.White,
     Color(0xFFFFD700),
@@ -133,11 +139,6 @@ val SubtitleColorSwatches = listOf(
     Color.Black,
 )
 
-/**
- * Soft gray for subtitles over HDR video: on HDR screens pure white text is shown at full panel
- * brightness and glares next to darker scenes, so this keeps it readable at a lower level.
- */
-val HdrComfortSubtitleColor = Color(0xFFBDBDBD)
 
 val SubtitleBackgroundColorSwatches = listOf(
     Color.Transparent,
