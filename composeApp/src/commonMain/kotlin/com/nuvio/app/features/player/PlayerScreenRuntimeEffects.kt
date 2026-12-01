@@ -518,7 +518,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         controlsVisible = false
     }
 
-    LaunchedEffect(playerControlsLocked, lockedOverlayVisible) {
+    LaunchedEffect(playerControlsLocked, lockedOverlayVisible, lockedOverlayActivityTick) {
         if (!playerControlsLocked || !lockedOverlayVisible) return@LaunchedEffect
         delay(PlayerLockedOverlayDurationMs)
         lockedOverlayVisible = false

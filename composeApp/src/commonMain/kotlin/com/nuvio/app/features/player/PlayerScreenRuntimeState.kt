@@ -166,6 +166,8 @@ internal class PlayerScreenRuntime(
     var liveGestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
     var renderedGestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
     var lockedOverlayVisible by mutableStateOf(false)
+    /** Bumped by taps on the locked overlay so it stays up while the user is unlocking. */
+    var lockedOverlayActivityTick by mutableStateOf(0)
     var gestureMessageJob by mutableStateOf<Job?>(null)
     var accumulatedSeekResetJob by mutableStateOf<Job?>(null)
     var seekProgressSyncJob by mutableStateOf<Job?>(null)

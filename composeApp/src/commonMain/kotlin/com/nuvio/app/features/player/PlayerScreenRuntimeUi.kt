@@ -559,6 +559,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         metrics = metrics,
         horizontalSafePadding = horizontalSafePadding,
         onUnlock = { unlockPlayerControls() },
+        onLockedOverlayInteraction = { lockedOverlayActivityTick += 1 },
         showOpeningOverlay = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null,
         backdropArtwork = background ?: poster,
         logo = logo,

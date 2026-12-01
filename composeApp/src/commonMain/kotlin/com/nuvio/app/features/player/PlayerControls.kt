@@ -908,6 +908,7 @@ internal fun LockedPlayerOverlay(
     onUnlock: () -> Unit,
     useLegacyLayout: Boolean = false,
     showRemainingTime: Boolean = false,
+    onInteraction: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (!useLegacyLayout) {
@@ -917,6 +918,7 @@ internal fun LockedPlayerOverlay(
             metrics = metrics,
             horizontalSafePadding = horizontalSafePadding,
             onUnlock = onUnlock,
+            onInteraction = onInteraction,
             modifier = modifier,
         )
         return
@@ -1022,12 +1024,13 @@ private fun CinematicLockedOverlay(
     metrics: PlayerLayoutMetrics,
     horizontalSafePadding: androidx.compose.ui.unit.Dp,
     onUnlock: () -> Unit,
+    onInteraction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) {
         if (armed) {
-            kotlinx.coroutines.delay(3_000)
+            kotlinx.coroutines.delay(PlayerLockedOverlayDurationMs)
             armed = false
         }
     }
@@ -1070,6 +1073,8 @@ private fun CinematicLockedOverlay(
                             onUnlock()
                         } else {
                             armed = true
+                            // Keeps the overlay up for the second tap.
+                            onInteraction()
                         }
                     },
                 contentAlignment = Alignment.Center,
